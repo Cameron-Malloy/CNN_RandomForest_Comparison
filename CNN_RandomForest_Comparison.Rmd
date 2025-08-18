@@ -1,0 +1,486 @@
+---
+title: "IB EE CNN and Random Forest Code"
+output: pdf_document
+date: "2025-01-06"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Load MNIST Dataset
+
+```{r, include=TRUE}
+library(keras)
+library(readr)
+library(dplyr)
+library(tidyverse)
+library(MLmetrics)
+library(caret)
+
+set.seed(123)
+mnist <- dataset_mnist()
+
+# Training and Testing Variables
+x_training <- mnist$train$x 
+x_testing <- mnist$test$x 
+y_training <-mnist$train$y
+y_testing <- mnist$test$y
+
+str(x_training)
+str(y_training)
+```
+
+# Creating Parameters
+
+```{r, include=TRUE}
+
+# Dimensions of the input image
+img_rows <- 28
+img_cols <- 28
+
+```
+
+# Image examples
+
+```{r, include=TRUE}
+image_index = 999
+matrix_input <- x_training[image_index,1:28,1:28]
+# Rotating the image
+matrix_output <- apply(matrix_input, 2, rev)
+matrix_output <- t(matrix_output)
+# Outputting Image
+image(1:28, 1:28, matrix_output, col=gray.colors(256), xlab=paste('The number of', y_training[image_index]), ylab="")
+
+# Outputting Data Matrix
+matrix_input
+```
+
+# Adding 3D Channel for the CNN
+
+```{r, include=TRUE}
+shape <- c(img_rows, img_cols, 1)
+
+x_training <- array_reshape(x_training, c(nrow(x_training), img_rows, img_cols, 1)) 
+x_training <- x_training /255
+
+x_testing <- array_reshape(x_testing, c(nrow(x_testing), img_rows, img_cols, 1)) 
+x_testing <- x_testing / 255
+
+# One-Hot Encoding
+one_hot_encode <- function(label, number_of_classes) {
+encoded_labels <- matrix(0, nrow = length(label), ncol = number_of_classes)
+  for (i in seq_along(label)) {
+    encoded_labels[i, label[i] + 1] <- 1
+  }
+  
+  return(encoded_labels)
+}
+
+# Using the one-hot encoding function
+y_training <- one_hot_encode(y_training, 10)
+y_testing <- one_hot_encode(y_testing, 10)
+```
+
+# cnn_2layer Model
+
+```{r, include=TRUE}
+cnn_2layer <- keras_model_sequential() %>%
+  layer_conv_2d(filters = 32, kernel_size = c(3, 3), activation = 'relu', input_shape = shape) %>%
+  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+  layer_conv_2d(filters = 64, kernel_size = c(3, 3), activation = 'relu') %>%
+  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+  
+# Flatten the output from convolutional layers
+  layer_flatten() %>%
+  
+# Fully Connected Layers
+  layer_dense(units = 128, activation = 'relu') %>%
+  layer_dropout(rate = 0.5) %>%
+  layer_dense(units = 10, activation = 'softmax') 
+
+summary(cnn_2layer)
+
+# Compile and Train Model
+cnn_2layer %>% compile(
+  optimizer = optimizer_adam(),
+  loss = 'categorical_crossentropy',
+  metrics = c('accuracy')
+)
+
+history <- cnn_2layer %>% fit(
+  x_training, y_training,
+  epochs = 10,
+  batch_size = 64,
+  validation_split = 0.2
+)
+
+# Scoring Model
+score <- cnn_2layer %>% evaluate(x_testing, y_testing)
+print(score)
+
+plot(history)
+
+
+
+plot(history$metrics$accuracy, type = 'l', col = 'blue', ylim = c(0, 1), xlab = 'Epoch', 
+     ylab = 'Accuracy', main = 'Model Accuracy')
+lines(history$metrics$val_accuracy, type = 'l', col = 'red')
+legend("bottomright", legend = c("Training Accuracy", "Validation Accuracy"), 
+       col = c("blue", "red"), lty = 1)
+
+# Plot training & validation loss values
+plot(history$metrics$loss, type = 'l', col = 'blue', 
+     ylim = c(0, max(history$metrics$loss, history$metrics$val_loss)), xlab = 'Epoch', 
+     ylab = 'Loss', main = 'Model Loss')
+lines(history$metrics$val_loss, type = 'l', col = 'red')
+legend("topright", legend = c("Training Loss", "Validation Loss"), 
+       col = c("blue", "red"), lty = 1)
+```
+
+# cnn_3layer Model
+
+```{r, include=TRUE}
+cnn_3layer <- keras_model_sequential() %>%
+  layer_conv_2d(filters = 32, kernel_size = c(3, 3), activation = 'relu', 
+                input_shape = c(28, 28, 1)) %>%
+  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+  layer_conv_2d(filters = 64, kernel_size = c(3, 3), activation = 'relu') %>%
+  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+  layer_conv_2d(filters = 128, kernel_size = c(3, 3), activation = 'relu') %>%
+  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+  
+  # Flatten the output from convolutional layers
+  layer_flatten() %>%
+  
+  # Add fully connected layers
+  layer_dense(units = 128, activation = 'relu') %>%
+  layer_dropout(rate = 0.5) %>%
+  layer_dense(units = 10, activation = 'softmax')  # Output layer for 10 classes
+
+summary(cnn_3layer)
+
+# Compile and Train Model
+cnn_3layer %>% compile(
+  optimizer = optimizer_adam(),
+  loss = 'categorical_crossentropy',
+  metrics = c('accuracy')
+)
+
+history2 <- cnn_3layer %>% fit(
+  x_training, y_training,
+  epochs = 10,
+  batch_size = 64,
+  validation_split = 0.2
+)
+
+# Scoring Model
+score2 <- cnn_3layer %>% evaluate(x_testing, y_testing)
+print(score2)
+
+plot(history2)
+
+
+
+plot(history2$metrics$accuracy, type = 'l', col = 'blue', ylim = c(0, 1), xlab = 'Epoch', 
+     ylab = 'Accuracy', main = 'Model Accuracy')
+lines(history2$metrics$val_accuracy, type = 'l', col = 'red')
+legend("bottomright", legend = c("Training Accuracy", "Validation Accuracy"), 
+       col = c("blue", "red"), lty = 1)
+
+# Plot training & validation loss values
+plot(history2$metrics$loss, type = 'l', col = 'blue', 
+     ylim = c(0, max(history2$metrics$loss, history2$metrics$val_loss)), xlab = 'Epoch', 
+     ylab = 'Loss', main = 'Model Loss')
+lines(history2$metrics$val_loss, type = 'l', col = 'red')
+legend("topright", legend = c("Training Loss", "Validation Loss"), 
+       col = c("blue", "red"), lty = 1)
+```
+
+# Image examples
+
+```{r, include=TRUE}
+library(readr)
+library(dplyr)
+library(tidyverse)
+library(MLmetrics)
+library(caret)
+
+train_set <- read_csv("mnist_train.csv", col_names = FALSE)
+test_set <- read_csv("mnist_test.csv", col_names = FALSE)
+train_labels <- as.factor(train_set[, 1]$X1)
+test_labels <- as.factor(test_set[, 1]$X1)
+head(train_labels, 20)
+```
+
+#10 Trees
+
+```{r, include=TRUE}
+library(randomForest)
+numTrees <- 25
+startTime <- proc.time()
+rf <- randomForest(x = train_set, y = train_labels, xtest = test_set, ntree = 10)
+
+proc.time() - startTime
+```
+
+# Summary
+
+```{r, include=TRUE}
+rf
+summary(rf)
+# Accuracy of Model
+1 - mean(rf$err.rate)
+
+error_df <- as.data.frame(rf$err.rate)
+  error_df %>%
+  select(-"OOB") %>%
+  colMeans()
+
+```
+
+# 50 Trees
+
+```{r, include=TRUE}
+library(randomForest)
+
+start_time_rf <- proc.time()
+rf50 <- randomForest(x = train_set, y = train_labels, xtest = test_set, ntree = 50)
+end_time_rf <- proc.time() - start_time_rf
+
+
+```
+
+# Creating rf F1 Scores
+
+```{r}
+
+# Access Predictions
+rf_predictions <- rf50$test$predicted
+
+# Ensure both predictions and test_labels are factors
+rf_predictions <- as.factor(rf_predictions)
+test_labels <- as.factor(test_labels)
+
+# Confusion Matrix for Random Forest
+rf_conf_matrix <- confusionMatrix(rf_predictions, test_labels)
+
+# Print the Confusion Matrix for Random Forest
+print(rf_conf_matrix)
+
+# F1 Scores for Random Forest (by class)
+rf_f1_scores <- rf_conf_matrix$byClass[, "F1"]
+rf_macro_f1 <- mean(rf_f1_scores)
+rf_weighted_f1 <- sum(rf_f1_scores * rowSums(rf_conf_matrix$table)) / sum(rowSums(rf_conf_matrix$table))
+
+# Accuracy of Random Forest Model
+rf_accuracy <- 1 - mean(rf50$err.rate)
+
+# Print Random Forest Results
+print(paste("Random Forest Accuracy:", rf_accuracy))
+print(paste("Random Forest F1 Score:", rf_macro_f1))
+print(paste("Random Forest Weighted F1 Score:", rf_weighted_f1))
+```
+
+# RF Graphs
+
+```{r, include=TRUE}
+plot(rf50)
+summary(rf50)
+
+
+error_df2 <- as.data.frame(rf50$err.rate)
+error_df2 %>%
+  select(-"OOB") %>%
+  colMeans()
+
+print(end_time_rf)
+```
+
+# F1 Score CNN
+
+```{r}
+print(score2)
+ # Predictions
+predictions_prob <- cnn_3layer %>% predict(x_testing)
+predictions <- apply(predictions_prob, 1, which.max) - 1  # Convert to class labels
+
+# Convert true labels (y_testing) to class labels
+true_labels <- apply(y_testing, 1, which.max) - 1  # Same for y_testing
+
+# Confusion Matrix for CNN
+cnn_conf_matrix <- confusionMatrix(as.factor(predictions), as.factor(true_labels))
+
+# Print the Confusion Matrix for CNN
+print(cnn_conf_matrix)
+
+# F1 Scores for CNN (by class)
+cnn_f1_scores <- cnn_conf_matrix$byClass[, "F1"]
+cnn_macro_f1 <- mean(cnn_f1_scores)
+cnn_weighted_f1 <- sum(cnn_f1_scores * rowSums(cnn_conf_matrix$table)) / sum(rowSums(cnn_conf_matrix$table))
+
+cnn_accuracy <- score2[2]
+
+# Print CNN Results
+print(paste("CNN Accuracy:", cnn_accuracy))
+print(paste("CNN F1 Score:", cnn_macro_f1))
+print(paste("CNN Weighted F1 Score:", cnn_weighted_f1))
+```
+
+# Comparing graphs
+
+```{r}
+# Comparison Data
+comparison_data <- data.frame(
+  Model = c("Random Forest", "CNN"),
+  Accuracy = c(rf_accuracy, cnn_accuracy),
+  Weighted_F1 = c(rf_weighted_f1, cnn_weighted_f1),
+  Training_Time = c(end_time_rf[3], history2$elapsed[2])
+)
+
+# Plot the comparison graphs (Accuracy, F1 Score, Training Time)
+ggplot(comparison_data, aes(x = Model, y = Accuracy, fill = Model)) + 
+  geom_bar(stat = "identity", width = 0.5) + labs(title = "Model Accuracy Comparison", y = "Accuracy", x = "Model") + theme_minimal()
+
+ggplot(comparison_data, aes(x = Model, y = Weighted_F1, fill = Model)) + 
+  geom_bar(stat = "identity", width = 0.5) + labs(title = "F1 Score Comparison", y = "F1 Score", x = "Model") + theme_minimal()
+
+ggplot(comparison_data, aes(x = Model, y = Training_Time, fill = Model)) + 
+  geom_bar(stat = "identity", width = 0.5) + labs(title = "Model Training Time Comparison", y = "Time (seconds)", x = "Model") + theme_minimal()
+
+# Create a summary table with key metrics
+comparison_table <- data.frame(
+  Metric = c("Accuracy", "Macro F1", "Weighted F1"),
+  Random_Forest = c(rf_accuracy, rf_macro_f1, rf_weighted_f1),
+  CNN = c(cnn_accuracy, cnn_macro_f1, cnn_weighted_f1)
+)
+
+print(comparison_table)
+```
+
+# Cnn Graphs
+
+```{r}
+
+history2
+df <- data.frame(Epoch = 1:10, Accuracy = history2$metrics$accuracy)
+df
+ggplot(data = df, mapping = aes(x = Epoch, y = Accuracy)) + geom_point(color = 'red', size = 2) +  scale_x_continuous(breaks=seq(0,10,by=1))
+
+df2 <- data.frame(Epoch = 1:10, Loss = history2$metrics$loss)
+df2
+ggplot(data = df2, mapping = aes(x = Epoch, y = Loss)) + geom_point(color = 'red', size = 2) + scale_x_continuous(breaks=seq(0,10,by=1))
+
+summary(cnn_3layer)
+
+```
+
+# Heat Map
+
+```{r}
+library(ggplot2)
+
+# For CNN
+cnn_matrix <- as.data.frame(as.table(cnn_conf_matrix$table))
+colnames(cnn_matrix) <- c("Actual", "Predicted", "Frequency")
+
+ggplot(cnn_matrix, aes(x = Predicted, y = Actual, fill = Frequency)) +
+    geom_tile(color = "white") +
+    scale_fill_gradient(low = "lightblue", high = "darkblue") +
+    geom_text(aes(label = Frequency), color = "white", size = 3) +
+    labs(x = "Predicted", y = "Actual", title = "Confusion Matrix Heatmap (CNN)") +
+    theme_minimal()
+
+# For RF
+rf_matrix <- as.data.frame(as.table(rf_conf_matrix$table))
+colnames(rf_matrix) <- c("Actual", "Predicted", "Frequency")
+
+ggplot(rf_matrix, aes(x = Predicted, y = Actual, fill = Frequency)) +
+    geom_tile(color = "white") +
+    scale_fill_gradient(low = "red", high = "darkred") +
+    geom_text(aes(label = Frequency), color = "white", size = 3) +
+    labs(x = "Predicted", y = "Actual", title = "Confusion Matrix Heatmap (RF)") +
+    theme_minimal()
+
+```
+
+#F1 scores by class
+
+```{r}
+cnn_class_metrics <- data.frame(
+    Class = 0:9,
+    Precision = cnn_conf_matrix$byClass[, "Precision"],
+    Recall = cnn_conf_matrix$byClass[, "Recall"],
+    F1 = cnn_conf_matrix$byClass[, "F1"]
+)
+
+rf_class_metrics <- data.frame(
+    Class = 0:9,
+    Precision = rf_conf_matrix$byClass[, "Precision"],
+    Recall = rf_conf_matrix$byClass[, "Recall"],
+    F1 = rf_conf_matrix$byClass[, "F1"]
+)
+
+# Combine for comparison
+combined_metrics <- rbind(
+    transform(cnn_class_metrics, Model = "CNN"),
+    transform(rf_class_metrics, Model = "RF")
+)
+print(combined_metrics)
+ggplot(combined_metrics, aes(x = Class, y = F1, fill = Model)) +
+    geom_bar(stat = "identity", position = "dodge") +
+    labs(title = "F1 Score by Class", y = "F1 Score", x = "Class") +
+    theme_minimal() + scale_x_continuous(breaks=seq(0,10,by=1))
+```
+
+```{r}
+
+
+# Calculate class-specific error rates for CNN
+cnn_class_errors <- data.frame(
+    Class = 0:9,  # Class labels
+    ErrorRate = 1 - diag(as.matrix(cnn_conf_matrix$table)) / rowSums(as.matrix(cnn_conf_matrix$table))  # Error rate per class
+)
+
+# Print class-specific error rates for CNN
+cat("\nClass-Specific Error Rates (CNN):\n")
+print(cnn_class_errors)
+
+# Step 2: Print the Confusion Matrix for Random Forest
+print(rf_conf_matrix$table)  # Prints the raw confusion matrix as a table
+
+# Calculate class-specific error rates for RF
+rf_class_errors <- data.frame(
+    Class = 0:9,  # Class labels
+    ErrorRate = 1 - diag(as.matrix(rf_conf_matrix$table)) / rowSums(as.matrix(rf_conf_matrix$table))  # Error rate per class
+)
+
+# Print class-specific error rates for RF
+cat("\nClass-Specific Error Rates (Random Forest):\n")
+print(rf_class_errors)
+
+# Optional: Plot Class-Specific Error Rates for both models in a bar chart for comparison
+library(ggplot2)
+
+# Combine both datasets for comparison
+combined_errors <- rbind(
+    transform(cnn_class_errors, Model = "CNN"),
+    transform(rf_class_errors, Model = "RF")
+)
+
+# Plot class-specific error rates
+ggplot(combined_errors, aes(x = Class, y = ErrorRate, fill = Model)) +
+    geom_bar(stat = "identity", position = "dodge", color = "black") +
+    labs(title = "Class-Specific Error Rates Comparison", x = "Class", y = "Error Rate") +
+    theme_minimal() + scale_x_continuous(breaks=seq(0,10,by=1))
+
+
+```
+
+```{r}
+print(rf_conf_matrix$table)
+print(cnn_conf_matrix$table)
+
+print(cnn_class_errors)
+
+```
